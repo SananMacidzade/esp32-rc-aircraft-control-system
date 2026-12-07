@@ -1,4 +1,4 @@
-// Arduino Nano - final conversation version (formatting only)
+// Arduino Nano - development RF safety review; not flight validated.
 #include <SPI.h>
 #include <nRF24L01.h>
 #include <RF24.h>
@@ -7,7 +7,8 @@
 #include <Adafruit_SSD1306.h>
 Adafruit_SSD1306 display(128, 64, &Wire, -1);
 RF24 radio(9, 10);
-const byte address[6] = "DRN01";
+const byte address[6] = "PLN01"; // Isolate fixed-wing protocol from quadcopter DRN01.
+const uint8_t RF_CHANNEL = 76; // 2476 MHz; change with the matching plane RX.
 #define BUZZER_PIN 4
 #define THROTTLE_PIN A1
 #define PITCH_PIN A2
@@ -15,11 +16,12 @@ const byte address[6] = "DRN01";
 #define ARM_SWITCH_PIN 3
 #define SPORT_SWITCH_PIN 7
 #define STAB_SWITCH A6
-struct ControlPacket {
+struct __attribute__((packed)) ControlPacket {
   uint16_t throttle;
   int16_t yaw, pitch, roll;
   uint8_t flags, command;
 };
+static_assert(sizeof(ControlPacket) == 10, "Plane wire packet must be 10 bytes");
 ControlPacket packet;
 #define FLAG_ARMED 0
 #define FLAG_AUTOPILOT 1
@@ -29,11 +31,33 @@ ControlPacket packet;
 
 #define DEADZONE 35
 int yawCenter = 512, pitchCenter = 512;
-bool armed = false, lastArmSwitch = false;
+bool armed = false, lastArmSwitch = true, armSwitchReleased = false;
+bool radioReady = false, displayReady = false;
+bool ackSeen = false;
+uint32_t lastAckMs = 0;
+uint8_t beepRemaining = 0;
+uint16_t beepDurationMs = 100;
+uint32_t beepStartedMs = 0;
+bool beepOn = false;
 void beep(int count = 1, int duration = 100) {
-  for (int i = 0; i < count; i++) {
-    tone(BUZZER_PIN, 2000, duration);
-    delay(duration * 1.5);
+  noTone(BUZZER_PIN);
+  beepRemaining = count;
+  beepDurationMs = duration;
+  beepStartedMs = millis();
+  beepOn = count > 0;
+  if (beepOn) tone(BUZZER_PIN, 2000); // Timer-driven; no waveform busy wait.
+}
+void updateBuzzer() {
+  if (!beepRemaining) return;
+  uint32_t elapsed = millis() - beepStartedMs;
+  if (beepOn && elapsed >= beepDurationMs) {
+    noTone(BUZZER_PIN);
+    beepOn = false;
+  }
+  if (elapsed >= beepDurationMs + beepDurationMs / 2) {
+    --beepRemaining;
+    beepStartedMs = millis();
+    if (beepRemaining) { beepOn = true; tone(BUZZER_PIN, 2000); }
   }
 }
 void calibrateJoysticks() {
@@ -61,44 +85,65 @@ void setup() {
   pinMode(BUZZER_PIN, OUTPUT);
   pinMode(ARM_SWITCH_PIN, INPUT_PULLUP);
   pinMode(SPORT_SWITCH_PIN, INPUT_PULLUP);
-  display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
-  display.clearDisplay();
-  display.setTextSize(2);
-  display.setTextColor(SSD1306_WHITE);
-  display.setCursor(10, 18); display.println("PLANE");
-  display.setCursor(18, 45); display.println("TX");
-  display.display();
-  beep(2, 100);
+  displayReady = display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  if (displayReady) {
+    display.clearDisplay();
+    display.setTextSize(2);
+    display.setTextColor(SSD1306_WHITE);
+    display.setCursor(10, 18); display.println("PLANE");
+    display.setCursor(18, 45); display.println("TX");
+    display.display();
+  }
   calibrateJoysticks();
-  radio.begin();
-  radio.setPALevel(RF24_PA_MAX);
-  radio.setDataRate(RF24_250KBPS);
-  radio.setChannel(108);
-  radio.openWritingPipe(address);
-  radio.stopListening();
-  delay(1000);
+  radioReady = radio.begin();
+  if (radioReady) {
+    radio.setPALevel(RF24_PA_MAX);
+    radio.setDataRate(RF24_250KBPS);
+    radio.setChannel(RF_CHANNEL);
+    radio.setPayloadSize(sizeof(ControlPacket));
+    radio.setCRCLength(RF24_CRC_16);
+    radio.setAutoAck(true);
+    radio.setRetries(3, 5);
+    radio.openWritingPipe(address);
+    radio.stopListening();
+  }
+  beep(2, 100);
 }
 void loop() {
+  updateBuzzer();
+  static uint32_t lastSendMs = 0, lastDisplayMs = 0;
+  static bool ok = false;
+  const uint32_t now = millis();
+  if (now - lastSendMs < 20) return;
+  lastSendMs = now;
   packet.throttle = readThrottle();
   packet.pitch = readAxis(PITCH_PIN, pitchCenter);
   packet.yaw = readAxis(YAW_PIN, yawCenter);
   packet.roll = 0;
-  packet.command = 0;
   bool armSwitch = !digitalRead(ARM_SWITCH_PIN);
   bool sportMode = !digitalRead(SPORT_SWITCH_PIN);
   bool stabilize = analogRead(STAB_SWITCH) > 512;
   packet.flags = 1 << FLAG_PLANE;
   if (stabilize) packet.flags |= 1 << FLAG_AUTOPILOT;
   if (sportMode) packet.flags |= 1 << FLAG_SPORT;
-  if (armSwitch && !lastArmSwitch) {
+  const bool linkRecent = ackSeen && (uint32_t)(now - lastAckMs) <= 500;
+  if (!linkRecent) { armed = false; armSwitchReleased = false; }
+  if (!armSwitch) { armSwitchReleased = packet.throttle == 0 && linkRecent; }
+  if (armSwitch && !lastArmSwitch && armSwitchReleased && packet.throttle == 0 && radioReady && linkRecent) {
     armed = true; packet.command = 1; beep(2, 120);
   }
   if (!armSwitch && lastArmSwitch) {
     armed = false; packet.command = 2; beep(3, 80);
   }
   lastArmSwitch = armSwitch;
+  if (!armSwitch) armed = false;
+  // Repeat ARM/DISARM, so dropping one switch-edge packet cannot lose DISARM.
+  packet.command = armed ? 1 : 2;
   if (armed) packet.flags |= 1 << FLAG_ARMED;
-  bool ok = radio.write(&packet, sizeof(packet));
+  ok = radioReady && radio.write(&packet, sizeof(packet));
+  if (ok) { ackSeen = true; lastAckMs = millis(); }
+  if (!displayReady || now - lastDisplayMs < 100) return;
+  lastDisplayMs = now;
   display.clearDisplay(); display.setTextSize(1);
   display.setCursor(0, 0); display.print("ARM:"); display.print(armed ? "ON" : "OFF");
   display.print(" STB:"); display.print(stabilize ? "ON" : "OFF");
@@ -107,5 +152,5 @@ void loop() {
   display.setCursor(0, 28); display.print("THR:"); display.print(packet.throttle);
   display.setCursor(0, 42); display.print("ELV:"); display.print(packet.pitch);
   display.setCursor(0, 56); display.print("RUD:"); display.print(packet.yaw);
-  display.display(); delay(20);
+  display.display();
 }
