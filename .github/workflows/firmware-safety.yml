@@ -1,0 +1,32 @@
+name: Firmware safety checks
+on:
+  push:
+    branches: [development/rf-safety-review]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  software-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test actual safety helpers
+        run: |
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic tests/safety_interlock_test.cpp -o /tmp/safety-test
+          /tmp/safety-test
+      - uses: arduino/setup-arduino-cli@v2
+        with:
+          version: 1.6.0
+      - name: Install pinned cores and libraries
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr@1.8.8
+          arduino-cli core install esp32:esp32@3.3.12
+          arduino-cli lib install "RF24@1.6.2" "Adafruit GFX Library@2.0.0" "Adafruit SSD1306@2.5.18" "Adafruit BusIO@1.17.4" "ESP32Servo@3.2.1" "MPU6050@1.4.5"
+      - name: Compile firmware/transmitter/plane_transmitter
+        run: arduino-cli compile --warnings all --fqbn arduino:avr:nano:cpu=atmega328 firmware/transmitter/plane_transmitter
+      - name: Compile firmware/receiver/plane_receiver
+        run: arduino-cli compile --warnings all --fqbn esp32:esp32:esp32s3 firmware/receiver/plane_receiver
