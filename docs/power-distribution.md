@@ -28,3 +28,7 @@ The motor bypasses the boost converter to avoid loading it with motor current. T
 - [SVG](../images/electrical-schematic.svg): scalable source image.
 
 Revision B documents the known architecture and marks assumptions. It is not a manufacturing-ready or fully verified schematic. Signal pin assignments match the current receiver firmware. No new electrical measurements were performed when preparing this documentation.
+
+## Battery ADC audit
+
+The current fixed-wing firmware has no battery ADC input or calibration. The Nano ADC inputs serve joysticks/switches. No battery-divider pin or resistor values are assumed. The [development review](rf-safety-review.md#battery-adc-review) lists the physical measurements required before adding voltage sensing and a tested undervoltage response.

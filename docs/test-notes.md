@@ -16,3 +16,7 @@ The initial glide during the powered launch is not evidence of a successful moto
 ## Next test plan (not completed)
 
 Inspect damage and linkages, measure CG and thrust angle, check servo direction and mechanical travel, verify failsafe and arming with propeller removed, measure static thrust/current, then repeat controlled glide tests before another powered attempt. Keep stabilization disabled until correction direction and response are validated.
+
+## Development branch acceptance
+
+The historical results above predate `development/rf-safety-review`. No new physical test was performed. Follow the detailed [RF/arming, buzzer, IMU and battery bench plan](rf-safety-review.md#required-bench-verification-not-performed); software compile or host-test success must not be treated as flight validation.
