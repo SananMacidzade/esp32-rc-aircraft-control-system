@@ -2,7 +2,7 @@
 
 Custom embedded control system for a lightweight foam fixed-wing aircraft.
 
-**Status:** Functional ground-test prototype; the previous communication problem has been resolved and communication is operational. Powered flight is not yet validated.
+**Development branch status:** RF/arming safety changes are under software review and have not been tested on hardware. Historical main-branch ground-test results below are retained as history; powered flight remains unvalidated. See [development safety review and bench acceptance plan](docs/rf-safety-review.md).
 
 ## Project objective
 
@@ -32,7 +32,7 @@ The transmitter reads joystick positions and mode switches, then sends control p
 | Receiver MCU | ESP32-S3 SuperMini |
 | Transmitter MCU | Arduino Nano |
 | Radio | nRF24L01, 2.4 GHz band, 250 kbps |
-| Radio configuration | Address `DRN01`, channel 108 (legacy setting; see limitations) |
+| Radio configuration | Address `PLN01` (isolated from quadcopter `DRN01`), channel 76 (2476 MHz); fixed 10-byte packet; update both TX/RX together |
 | IMU | MPU6050, 6-axis |
 | Motor | 8520 geared brushed DC motor |
 | Propeller | 140 mm |
@@ -67,7 +67,7 @@ Revision B is a provisional reconstruction based on reported wiring and firmware
 | Normal | Maximum PWM 204/255 (80% duty cycle) |
 | Sport | Maximum PWM 255/255 (100% duty cycle); servo range unchanged |
 | Stabilization | Filtered accelerometer-based pitch and roll correction added to manual commands |
-| RF failsafe | After 500 ms without a received packet, motor off, servos neutral and receiver disarmed |
+| RF failsafe | After more than 500 ms without a valid packet, motor off, servos neutral; fresh low-throttle DISARM then ARM required |
 
 The self-centering throttle joystick produces zero throttle command at its center or rear position. Forward movement increases the command proportionally. When armed, zero command means idle rather than motor stop. Motor PWM changes directly without a software ramp. The second joystick controls elevator and rudder. PWM duty cycle is not a measurement of thrust or mechanical power.
 
@@ -76,9 +76,10 @@ The self-centering throttle joystick produces zero throttle command at its cente
 - Joystick center calibration for elevator and rudder, with a dead zone.
 - Fixed-center throttle mapping from 0 to 1000; directional commands from -500 to +500.
 - Shared RF packet containing throttle, yaw, pitch, reserved roll, flags and ARM/DISARM command.
-- Command-based arming, receiver-side arm state and timeout logic.
+- Repeated ARM/DISARM commands, zero-throttle startup/recovery interlock and valid-packet watchdog. A held ARM cannot restart the motor after a fault. TX also disarms after more than 500 ms without an ACK, requiring a fresh OFF/zero then ON/zero cycle with a recent ACK.
+- Non-blocking timer-driven buzzer envelope; scheduled 20 ms TX and 100 ms OLED updates (intervals not physically measured).
 - Linear servo mapping and output limits.
-- Experimental pitch/roll estimation using accelerometer data, a first-order low-pass filter and proportional correction. Gyroscope data is read but not used for attitude fusion.
+- Experimental pitch/roll estimation using accelerometer data, a first-order low-pass filter and proportional correction. Gyroscope bytes are not used for attitude fusion. Read failures during stabilization stop and lock motor arming.
 - OLED display of local arm request, mode, commands and RF acknowledgement result. It does not confirm receiver arm state.
 
 This is a stabilization experiment, not a full autopilot. There is no GPS navigation, altitude hold, airspeed measurement or onboard battery monitoring in the final sketch.
@@ -94,7 +95,7 @@ This is a stabilization experiment, not a full autopilot. There is no GPS naviga
 | Incorrect joystick-to-servo mapping | Corrected A2 to elevator and A3 to rudder; user reported correct controls after the change. |
 | Self-centering throttle returned to 50% | Changed mapping so center and rear positions request zero throttle. Added armed idle and direct PWM response. |
 
-## Test results
+## Historical test results (before this development branch)
 
 | Test | Observed result |
 |---|---|
@@ -153,15 +154,15 @@ README.md
 
 ## Build and setup
 
-Use Arduino IDE. Select Arduino Nano (ATmega328P) for the transmitter and the appropriate ESP32-S3 board for the receiver. The receiver targets ESP32 Arduino Core 3.x (3.3.8 was reported during development). Install RF24, Adafruit GFX, Adafruit SSD1306, ESP32Servo and an MPU6050 library compatible with the I2Cdev-style `initialize()`, `testConnection()` and `getMotion6()` API. Exact library versions were not recorded. Open each sketch from its own folder. See [pin mapping](docs/pin-mapping.md).
+Use Arduino IDE. Select Arduino Nano (ATmega328P) for the transmitter and the appropriate ESP32-S3 board for the receiver. The receiver targets ESP32 Arduino Core 3.x (3.3.8 was reported during development). Install RF24, Adafruit GFX, Adafruit SSD1306, ESP32Servo and an MPU6050 library compatible with the I2Cdev-style `initialize()` and `testConnection()` API. Exact library versions were not recorded. Open each sketch from its own folder. See [pin mapping](docs/pin-mapping.md).
 
-The current sketches reproduce the last conversation version with formatting changes. They have not been compiled or hardware-tested during repository preparation. The earlier original files are kept separately for development history.
+This development branch changes firmware safety behavior. The main branch and archive retain the historical firmware. Flash both members of the fixed-wing pair together on channel 76. Compilation and host-test records are separate from physical acceptance; see [safety review](docs/rf-safety-review.md). No new hardware or flight test is claimed.
 
 ## Future improvements
 
 - Measure final mass, center of gravity, static thrust and current draw.
 - Adjust elevator trim and measure motor thrust angle before repeating glide and powered tests.
-- Improve arming reliability, startup interlock and RF link recovery.
+- Physically verify the new startup/recovery interlock, repeated DISARM and RF watchdog before use.
 - Validate RF channel compliance and measure link range and packet loss.
 - Add gyroscope-based attitude fusion and tune stabilization with verified correction directions.
 - Add battery voltage monitoring and low-voltage warning.
