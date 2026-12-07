@@ -139,3 +139,14 @@ Local Arduino CLI 1.6.0 builds were attempted with AVR core 1.8.8 and ESP32 core
 Native C++ regression execution was also attempted using Zig 0.13.0. Its Windows runtime-library/cache subprocesses failed in this execution environment (`Unexpected`), so these tests are **not recorded as passed**. The committed test sources are ready for the Linux workflow. `git diff --check` passed. Physical tests remain pending.
 
 Technical references: [Nordic nRF24L01+ product specification](https://devzone.nordicsemi.com/cfs-file/__key/communityserver-discussions-components-files/4/nRF24L01P_5F00_PS_5F00_v1.0.pdf) (channel center formula), [Espressif Arduino ADC API](https://docs.espressif.com/projects/arduino-esp32/en/latest/api/adc.html) (calibrated millivolt API), and [Arduino CLI action](https://github.com/arduino/setup-arduino-cli).
+
+## Confirmed Linux software validation
+
+The [GitHub Actions run](https://github.com/SananMacidzade/esp32-rc-aircraft-control-system/actions/runs/47917113209) passed on source commit `489a7997b412345cf9ba33331953c6413914502c`:
+
+- Actual C++ receiver interlock tests passed with `g++ -std=c++11 -Wall -Wextra -Werror -pedantic`.
+- Nano TX (`arduino:avr:nano:cpu=atmega328`, AVR core 1.8.8): compilation passed, 18596 / 30720 flash bytes and 695 / 2048 static SRAM bytes.
+- ESP32-S3 RX (`esp32:esp32:esp32s3`, ESP32 core 3.3.12): compilation passed, 350525 / 1310720 flash bytes and 24384 / 327680 static RAM bytes.
+- Arduino CLI 1.6.0; library versions are pinned in the workflow. Upstream core/ESP32Servo warnings remain, including the legacy MCPWM deprecation warning.
+
+The Nano OLED allocates a further 1024-byte heap framebuffer at runtime; static memory usage does not include that allocation or stack high-water use. Measure minimum free SRAM under concurrent OLED/audio/RF activity. Successful Linux compilation supersedes the local Windows loader failure for software verification only. No physical RF, sensor, motor, battery or flight test was performed.
