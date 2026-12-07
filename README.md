@@ -2,7 +2,7 @@
 
 Custom embedded control system for a lightweight foam fixed-wing aircraft.
 
-**Status:** Functional ground-test prototype; powered flight not yet validated.
+**Status:** Functional ground-test prototype; the previous communication problem has been resolved and communication is operational. Powered flight is not yet validated.
 
 ## Project objective
 
@@ -87,7 +87,7 @@ This is a stabilization experiment, not a full autopilot. There is no GPS naviga
 
 | Challenge | Response |
 |---|---|
-| NRF communication failures and zero-valued packets | Used simple TX/RX tests, checked SPI mapping and RF settings, and adopted dedicated RF power regulation. Communication was later reported working. The exact original fault was not isolated. |
+| NRF communication failures and zero-valued packets | Used simple TX/RX tests, checked SPI mapping and RF settings, and adopted dedicated RF power regulation. The communication problem was resolved after wiring repairs and RF power-supply improvements; communication is operational. |
 | MPU6050 detected at I2C address 0x68 but initialization failed | Investigated library/API differences and used `initialize()` and `testConnection()` in the later firmware. Stabilization response was later observed but remained weak. |
 | ESP32 Arduino Core 3.x PWM compilation errors | Replaced obsolete LEDC setup calls with `ledcAttach()` and pin-based `ledcWrite()`. |
 | Heavy initial hardware and many motor-driver pins | Replaced DevKit V1 and TB6612FNG with ESP32-S3 SuperMini and AO3400. Final weight reduction was not measured. |
@@ -99,7 +99,7 @@ This is a stabilization experiment, not a full autopilot. There is no GPS naviga
 | Test | Observed result |
 |---|---|
 | Motor and servo bench tests | Motor and both servos reported working. |
-| Wireless control | Communication reported working; no measured range or packet-loss rate for this aircraft. |
+| Wireless control | Communication is operational after wiring repairs and RF power-supply improvements; no measured range or packet-loss rate for this aircraft. |
 | Manual control mapping | Correct operation reported after mapping correction. |
 | Stabilization | Servo response observed, but correction was considered too weak. No flight validation. |
 | Unpowered glide | Earlier project notes mention glide testing; no separate detailed motor-off test record is included in this repository. |
@@ -169,7 +169,7 @@ The current sketches reproduce the last conversation version with formatting cha
 
 ## Related transmitter project
 
-The handheld controller was designed with the goal of supporting fixed-wing and multirotor aircraft using selectable profiles. This repository keeps the matching fixed-wing transmitter firmware so the aircraft system can be studied independently. The final transmitter sketch is fixed-wing only; one-click platform switching is not validated in this version. The universal transmitter is planned as a separate portfolio repository.
+The handheld controller was designed with the goal of supporting fixed-wing and multirotor aircraft using selectable profiles. This repository keeps the matching fixed-wing transmitter firmware so the aircraft system can be studied independently. The final transmitter sketch is fixed-wing only; one-click platform switching is not validated in this version. See the related [Arduino Nano Custom Radio Controller](https://github.com/SananMacidzade/arduino-nano-custom-radio-controller) for the handheld controller project. That repository documents the quadcopter-oriented V5 baseline; firmware compatibility with this fixed-wing system has not been verified. Use the matching fixed-wing transmitter firmware included in this repository.
 
 ## Project context
 
